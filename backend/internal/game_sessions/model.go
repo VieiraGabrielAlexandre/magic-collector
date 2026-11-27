@@ -69,4 +69,13 @@ type UpdatePlayerInput struct {
 	Experience              int            `json:"experience"`
 	Energy                  int            `json:"energy"`
 	CmdDamageBySource       map[string]int `json:"cmd_damage_by_source"`
+
+	// Metadados editáveis em jogo (opcionais — só aplicados quando Name != "")
+	Name                      string `json:"name"`
+	ShortCode                 string `json:"short_code"`
+	CommanderSetCode          string `json:"commander_set_code"`
+	CommanderCollectionNumber string `json:"commander_collection_number"`
+	// Preenchidos pelo service após lookup Scryfall
+	CommanderName     string `json:"-"`
+	CommanderImageURL string `json:"-"`
 }

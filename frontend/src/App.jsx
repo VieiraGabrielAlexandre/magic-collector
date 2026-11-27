@@ -1218,6 +1218,62 @@ const BatchEntryRow = memo(function BatchEntryRow({ en, i, globalFoil, globalLan
   );
 });
 
+function EditPlayerModal({ player, onSave, onClose }) {
+  const [name, setName] = useState(player.name ?? "");
+  const [shortCode, setShortCode] = useState(player.short_code ?? "");
+  const [cmd, setCmd] = useState(
+    player.commander_name
+      ? { name: player.commander_name, set_code: player.commander_set_code, collection_number: player.commander_collection_number, image_url: player.commander_image_url }
+      : null
+  );
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    if (!name.trim() || !shortCode.trim()) return;
+    onSave({
+      name: name.trim(),
+      short_code: shortCode.trim().toUpperCase().slice(0, 3),
+      commander_set_code: cmd?.set_code ?? "",
+      commander_collection_number: cmd?.collection_number ?? "",
+      _cmd: cmd,
+    });
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal edit-player-modal" onClick={e => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose}>✕</button>
+        <h2>Editar jogador</h2>
+        <form className="edit-player-form" onSubmit={handleSubmit}>
+          <div className="ep-row-2">
+            <label>
+              Nome *
+              <input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="Nome do jogador" />
+            </label>
+            <label>
+              Sigla *
+              <input required maxLength={3} value={shortCode}
+                style={{ textTransform: "uppercase" }}
+                onChange={e => setShortCode(e.target.value.toUpperCase())}
+                placeholder="ABC" />
+            </label>
+          </div>
+          <label>Comandante</label>
+          <CommanderSearch
+            selected={cmd}
+            onSelect={c => setCmd(c)}
+            onClear={() => setCmd(null)}
+          />
+          <div className="ep-actions">
+            <button type="submit" className="score-btn-primary">Salvar</button>
+            <button type="button" className="score-btn-secondary" onClick={onClose}>Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   // ── Auth ──────────────────────────────────────────────────────────────
   const [authUser, setAuthUser] = useState(null);
@@ -1520,14 +1576,19 @@ export default function App() {
   const [turnStartTs, setTurnStartTs] = useState(null);
   const [turnElapsed, setTurnElapsed] = useState(0);
   const [turnNumber, setTurnNumber] = useState(1);
+  const [turnPlayerIdx, setTurnPlayerIdx] = useState(0);
   const [sessionForm, setSessionForm] = useState(EMPTY_SESSION_FORM);
   const [sessionPlayers, setSessionPlayers] = useState([{ ...EMPTY_PLAYER_ROW }, { ...EMPTY_PLAYER_ROW }]);
   const [sessionLoading, setSessionLoading] = useState(false);
   const [sessionError, setSessionError] = useState("");
   const [addPlayerForm, setAddPlayerForm] = useState(EMPTY_PLAYER_ROW);
   const [showAddPlayer, setShowAddPlayer] = useState(false);
+  const [editPlayerModal, setEditPlayerModal] = useState(null); // null | Player
   const [playLayout, setPlayLayout] = useState(() => localStorage.getItem("playLayout") || "mesa");
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [highRollState, setHighRollState] = useState(null); // null | { rolling, rolls, winnerId }
+  const [lifeDeltas, setLifeDeltas] = useState({});
+  const lifeDeltaKeyRef = useRef(0);
   const playPageRef = useRef(null);
   const [playerDisplayOrder, setPlayerDisplayOrder] = useState([]); // [playerId, ...]
   const [showLayoutModal, setShowLayoutModal] = useState(false);
@@ -1629,6 +1690,7 @@ export default function App() {
     setTurnStartTs(Date.now());
     setTurnElapsed(0);
     setTurnNumber(1);
+    setTurnPlayerIdx(0);
     setTurnTimerActive(true);
   }
 
@@ -1637,12 +1699,15 @@ export default function App() {
     setTurnStartTs(null);
     setTurnElapsed(0);
     setTurnNumber(1);
+    setTurnPlayerIdx(0);
   }
 
   function nextTurn() {
+    const alive = activeSession?.players?.filter(p => !p.is_eliminated) ?? [];
     setTurnStartTs(Date.now());
     setTurnElapsed(0);
     setTurnNumber(n => n + 1);
+    if (alive.length > 0) setTurnPlayerIdx(idx => (idx + 1) % alive.length);
   }
 
   async function loadStorage() {
@@ -2104,6 +2169,44 @@ export default function App() {
     }, 800);
   }
 
+  async function handleSavePlayerMeta(playerId, { name, short_code, commander_set_code, commander_collection_number, _cmd }) {
+    if (!activeSession) return;
+    const cur = activeSession.players.find(p => p.id === playerId);
+    if (!cur) return;
+    const payload = {
+      life: cur.life,
+      poison: cur.poison,
+      commander_damage_received: cur.commander_damage_received,
+      experience: cur.experience ?? 0,
+      energy: cur.energy ?? 0,
+      name,
+      short_code,
+      commander_set_code: commander_set_code ?? "",
+      commander_collection_number: commander_collection_number ?? "",
+    };
+    // Atualização otimista imediata
+    setActiveSession(prev => prev ? ({
+      ...prev,
+      players: prev.players.map(p => p.id === playerId
+        ? { ...p, name, short_code,
+            commander_set_code: commander_set_code ?? "",
+            commander_collection_number: commander_collection_number ?? "",
+            commander_name: _cmd?.name ?? (commander_set_code ? p.commander_name : ""),
+            commander_image_url: _cmd?.image_url ?? (commander_set_code ? p.commander_image_url : ""),
+          }
+        : p),
+    }) : prev);
+    setEditPlayerModal(null);
+    try {
+      const updated = await updateGameSessionPlayer(activeSession.id, playerId, payload);
+      // Sincroniza com dados reais do backend (nome do comandante buscado no Scryfall)
+      setActiveSession(prev => prev ? ({
+        ...prev,
+        players: prev.players.map(p => p.id === playerId ? { ...p, ...updated } : p),
+      }) : prev);
+    } catch { /* mantém o otimista */ }
+  }
+
   async function handleRevivePlayer(playerId) {
     if (!activeSession || activeSession.status === "finished") return;
 
@@ -2167,6 +2270,60 @@ export default function App() {
     } catch (err) {
       setSessionError(err.message);
     }
+  }
+
+  function showLifeDelta(playerId, delta) {
+    const key = ++lifeDeltaKeyRef.current;
+    setLifeDeltas(prev => ({ ...prev, [playerId]: { value: delta, key } }));
+    setTimeout(() => {
+      setLifeDeltas(prev => {
+        if (prev[playerId]?.key !== key) return prev;
+        const next = { ...prev };
+        delete next[playerId];
+        return next;
+      });
+    }, 1300);
+  }
+
+  function handleHighRoll() {
+    if (!activeSession?.players?.length) return;
+    const players = activeSession.players.filter(p => !p.is_eliminated);
+    if (players.length < 2) return;
+
+    // fase 1: rolando — valores aleatórios trocam rápido
+    setHighRollState({ rolling: true, rolls: {}, winnerId: null });
+
+    const duration   = 2200; // ms total de animação
+    const interval   = 80;   // ms entre frames
+    let elapsed      = 0;
+
+    const ticker = setInterval(() => {
+      elapsed += interval;
+      const rolls = {};
+      players.forEach(p => { rolls[p.id] = Math.floor(Math.random() * 20) + 1; });
+      setHighRollState({ rolling: true, rolls, winnerId: null });
+
+      if (elapsed >= duration) {
+        clearInterval(ticker);
+
+        // resultado final: rola de novo até desempate
+        let finalRolls;
+        let maxVal;
+        let winners;
+        do {
+          finalRolls = {};
+          players.forEach(p => { finalRolls[p.id] = Math.floor(Math.random() * 20) + 1; });
+          maxVal  = Math.max(...Object.values(finalRolls));
+          winners = players.filter(p => finalRolls[p.id] === maxVal);
+        } while (winners.length > 1);
+
+        const winnerId = winners[0].id;
+        setHighRollState({ rolling: false, rolls: finalRolls, winnerId });
+
+        // limpa após 4s
+        setTimeout(() => setHighRollState(null), 4000);
+      }
+    }, interval);
   }
 
   async function handleResetSession() {
@@ -6623,6 +6780,12 @@ export default function App() {
                   </button>
                   {activeSession.status === "active" && (
                     <>
+                      <button type="button" className="score-btn-secondary score-highroll-btn"
+                        onClick={handleHighRoll}
+                        disabled={highRollState?.rolling}
+                        title="High Roll — decide aleatoriamente quem começa">
+                        🎲
+                      </button>
                       <button type="button" className="score-btn-secondary" onClick={handleResetSession}>↺</button>
                       <button type="button" className="score-btn-danger" onClick={handleFinishSession}>■ Encerrar</button>
                     </>
@@ -6648,20 +6811,39 @@ export default function App() {
                     <button type="button" className="turn-timer-btn start" onClick={startTurnTimer}>
                       ⏱ Iniciar cronômetro de turno
                     </button>
-                  ) : (
-                    <>
-                      <div className="turn-timer-info">
-                        <span className="turn-timer-turn">Turno {turnNumber}</span>
-                        <span className="turn-timer-elapsed">{formatTimer(turnElapsed)}</span>
-                        <span className="turn-timer-sep">·</span>
-                        <span className="turn-timer-session">Sessão: {formatTimer(sessionTimerSecs)}</span>
-                      </div>
-                      <div className="turn-timer-actions">
-                        <button type="button" className="turn-timer-btn next" onClick={nextTurn}>⏭ Próximo turno</button>
-                        <button type="button" className="turn-timer-btn stop" onClick={stopTurnTimer} title="Parar cronômetro">✕</button>
-                      </div>
-                    </>
-                  )}
+                  ) : (() => {
+                    const aliveTurn  = activeSession.players.filter(p => !p.is_eliminated);
+                    const curPlayer  = aliveTurn[turnPlayerIdx % Math.max(aliveTurn.length, 1)];
+                    const curColor   = curPlayer
+                      ? PLAYER_COLORS[activeSession.players.indexOf(curPlayer) % PLAYER_COLORS.length]
+                      : null;
+                    const roundNum   = aliveTurn.length > 0
+                      ? Math.ceil(turnNumber / aliveTurn.length)
+                      : 1;
+                    return (
+                      <>
+                        <div className="turn-timer-info">
+                          {curPlayer && (
+                            <span className="turn-timer-player" style={{ '--tc': curColor }}>
+                              <span className="turn-timer-player-dot" style={{ background: curColor }} />
+                              {curPlayer.name}
+                            </span>
+                          )}
+                          <span className="turn-timer-badges">
+                            <span className="turn-timer-badge">T{turnNumber}</span>
+                            {aliveTurn.length > 1 && <span className="turn-timer-badge muted">R{roundNum}</span>}
+                          </span>
+                          <span className="turn-timer-elapsed">{formatTimer(turnElapsed)}</span>
+                          <span className="turn-timer-sep">·</span>
+                          <span className="turn-timer-session">{formatTimer(sessionTimerSecs)}</span>
+                        </div>
+                        <div className="turn-timer-actions">
+                          <button type="button" className="turn-timer-btn next" onClick={nextTurn}>⏭ Próximo</button>
+                          <button type="button" className="turn-timer-btn stop" onClick={stopTurnTimer} title="Parar">✕</button>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               )}
 
@@ -6708,6 +6890,12 @@ export default function App() {
                 const winnerId = activeSession.status === "active" && activeSession.players.length > 1 && alivePlayers.length === 1
                   ? alivePlayers[0].id : null;
                 const isFinished = activeSession.status === "finished";
+                const hrRolling  = highRollState?.rolling ?? false;
+                const hrRolls    = highRollState?.rolls   ?? {};
+                const hrWinner   = highRollState?.winnerId ?? null;
+                const activeTurnPlayerId = turnTimerActive && alivePlayers.length > 0
+                  ? alivePlayers[turnPlayerIdx % alivePlayers.length]?.id
+                  : null;
                 const rawPlayers = activeSession.players;
                 // Reordena jogadores conforme a ordem escolhida no modal de layout
                 const players = playerDisplayOrder.length === rawPlayers.length
@@ -6755,18 +6943,49 @@ export default function App() {
                   const isElim = player.is_eliminated;
                   const hist = lifeHistory[player.id];
                   const lifeClass = player.life <= 0 ? " dead" : player.life <= 5 ? " low" : player.life <= 10 ? " warn" : "";
+                  const hrVal        = hrRolls[player.id];
+                  const isHrWinner   = hrWinner === player.id;
+                  const isHrLoser    = hrWinner !== null && hrWinner !== player.id;
+                  const hrActive     = highRollState !== null;
+
+                  const isActiveTurn = activeTurnPlayerId === player.id;
+                  const lifeDelta = lifeDeltas[player.id];
+                  const cmdMap = localCmdByOpponent[player.id] ?? {};
+                  const maxSingleCmd = Object.keys(cmdMap).length > 0
+                    ? Math.max(...Object.values(cmdMap))
+                    : player.commander_damage_received;
+                  const anyCounterDanger = player.poison >= 7 || maxSingleCmd >= 15;
+                  const anyCounterDead   = player.poison >= 10 || maxSingleCmd >= 21;
 
                   return (
                     <div
                       key={player.id}
-                      className={`score-prow${isElim ? " prow-elim" : ""}${isWinner ? " prow-winner" : ""}${flipped ? " prow-flipped" : ""}${player.commander_image_url ? " has-bg" : ""}`}
+                      className={`score-prow${isElim ? " prow-elim" : ""}${isWinner ? " prow-winner" : ""}${flipped ? " prow-flipped" : ""}${player.commander_image_url ? " has-bg" : ""}${isHrWinner ? " prow-hr-winner" : ""}${isHrLoser ? " prow-hr-loser" : ""}${isActiveTurn ? " prow-active-turn" : ""}`}
                       style={{ '--pcolor': color }}
                     >
-                      {/* Arte do comandante como fundo */}
+                      {/* Glow de cor do jogador */}
+                      <div className="prow-color-glow" />
+
+                      {/* Indicador de turno ativo */}
+                      {isActiveTurn && <div className="prow-turn-indicator" />}
+
+                      {/* Arte do comandante */}
                       {player.commander_image_url && (
                         <div className="score-prow-bg">
                           <img src={player.commander_image_url} alt="" />
                           <div className="score-prow-bg-fade" />
+                        </div>
+                      )}
+
+                      {/* Overlay de High Roll */}
+                      {hrActive && (
+                        <div className={`prow-hr-overlay${isHrWinner ? " hr-flash" : ""}`}>
+                          <div className={`prow-hr-die${hrRolling ? " rolling" : ""}${isHrWinner ? " winner" : ""}`}>
+                            {hrVal ?? "?"}
+                          </div>
+                          {isHrWinner && !hrRolling && (
+                            <div className="prow-hr-label">🏆 Começa!</div>
+                          )}
                         </div>
                       )}
 
@@ -6778,91 +6997,68 @@ export default function App() {
                             {player.eliminated_reason === "life" ? "Sem vida" : player.eliminated_reason === "commander_damage" ? "Dano de comandante" : "Eliminado"}
                           </span>
                           {!isFinished && (
-                            <button
-                              type="button"
-                              className="score-revive-btn"
-                              onClick={e => { e.stopPropagation(); handleRevivePlayer(player.id); }}
-                              title="Reviver com 1 de vida"
-                            >
+                            <button type="button" className="score-revive-btn" onClick={e => { e.stopPropagation(); handleRevivePlayer(player.id); }}>
                               ↩ Reviver
                             </button>
                           )}
                         </div>
                       )}
 
-                      {/* Coroa do vencedor */}
+                      {/* Vencedor */}
                       {isWinner && <div className="score-prow-winner-crown">👑 Vencedor!</div>}
 
-                      <div className="score-prow-content">
-                        {/* Topo: avatar + nome + botão remover */}
-                        <div className="score-prow-head">
-                          <div className="score-prow-avatar" style={{ background: color }}>{player.short_code}</div>
-                          <div className="score-prow-nameblock">
-                            <span className="score-prow-name">{player.name}</span>
-                            {player.commander_name && (
-                              <span className="score-prow-cmd-inline">👑 {player.commander_name}</span>
-                            )}
-                          </div>
-                          {!isFinished && n > 2 && !isElim && (
-                            <button type="button" className="score-remove-player" title="Remover" onClick={() => handleRemoveSessionPlayer(player.id)}>✕</button>
-                          )}
-                        </div>
+                      {/* Zonas de toque — interação principal (toque esq = −1 | dir = +1) */}
+                      {!isElim && !isFinished && (
+                        <>
+                          <button type="button" className="prow-tap-zone prow-tap-neg"
+                            onClick={() => { showLifeDelta(player.id, -1); handleUpdatePlayer(player.id, "life", -1); }}
+                            aria-label="−1 vida" />
+                          <button type="button" className="prow-tap-zone prow-tap-pos"
+                            onClick={() => { showLifeDelta(player.id, +1); handleUpdatePlayer(player.id, "life", +1); }}
+                            aria-label="+1 vida" />
+                        </>
+                      )}
 
-                        {/* Vida — elemento dominante */}
-                        <div className="score-life-center">
-                          <span className={`score-life-giant${lifeClass}`}>{isElim ? player.life : player.life}</span>
-                          {hist && <LifeSparkline history={hist} color={color} />}
-                        </div>
+                      {/* Número de vida — herói */}
+                      <div className="prow-life-area">
+                        {lifeDelta && (
+                          <span key={lifeDelta.key} className={`prow-life-delta${lifeDelta.value > 0 ? " pos" : " neg"}`}>
+                            {lifeDelta.value > 0 ? "+" : ""}{lifeDelta.value}
+                          </span>
+                        )}
+                        <span className={`score-life-giant${lifeClass}`}>{player.life}</span>
+                        {hist && <LifeSparkline history={hist} color={color} />}
+                      </div>
 
-                        {/* Controles de vida */}
+                      {/* Barra de informações — base do card */}
+                      <div className="prow-info-bar">
+                        <div className="prow-avatar-sm" style={{ background: color }}>{player.short_code}</div>
+                        <div className="prow-namestack">
+                          <span className="prow-player-name">{player.name}</span>
+                          {player.commander_name && <span className="prow-cmd-sm">⚔ {player.commander_name}</span>}
+                        </div>
                         {!isElim && (
-                          <div className="score-controls">
-                            <div className="score-life-row">
-                              <button type="button" className="life-btn-big life-btn-neg" disabled={isFinished} onClick={() => handleUpdatePlayer(player.id, "life", -5)}>−5</button>
-                              <button type="button" className="life-btn-small life-btn-neg" disabled={isFinished} onClick={() => handleUpdatePlayer(player.id, "life", -1)}>−1</button>
-                              <button type="button" className="life-btn-small life-btn-pos" disabled={isFinished} onClick={() => handleUpdatePlayer(player.id, "life", +1)}>+1</button>
-                              <button type="button" className="life-btn-big life-btn-pos" disabled={isFinished} onClick={() => handleUpdatePlayer(player.id, "life", +5)}>+5</button>
-                            </div>
+                          <div className="prow-quick-btns">
+                            <button type="button" className="prow-quick-btn prow-qneg" disabled={isFinished}
+                              onClick={() => { showLifeDelta(player.id, -5); handleUpdatePlayer(player.id, "life", -5); }}>−5</button>
+                            <button type="button" className="prow-quick-btn prow-qpos" disabled={isFinished}
+                              onClick={() => { showLifeDelta(player.id, +5); handleUpdatePlayer(player.id, "life", +5); }}>+5</button>
                           </div>
                         )}
-
-                        {/* Chips de contadores sempre visíveis */}
-                        <div className="score-counter-chips">
-                          {(() => {
-                            const cmdMap = localCmdByOpponent[player.id] ?? {};
-                            const maxSingleCmd = Object.keys(cmdMap).length > 0
-                              ? Math.max(...Object.values(cmdMap))
-                              : player.commander_damage_received;
-                            return (
-                              <button
-                                type="button"
-                                className={`score-chip score-chip-cmd score-chip-cmd-icon${maxSingleCmd >= 21 ? " chip-dead" : maxSingleCmd >= 15 ? " chip-warn" : ""}`}
-                                onClick={() => setCounterModalPlayerId(player.id)}
-                                title={`Dano de comandante — máx: ${maxSingleCmd}/21`}
-                              >
-                                ⚔
-                              </button>
-                            );
-                          })()}
-                          <button
-                            type="button"
-                            className={`score-chip score-chip-poison${player.poison >= 10 ? " chip-dead" : player.poison >= 7 ? " chip-warn" : ""}`}
-                            onClick={() => !isFinished && setCounterModalPlayerId(player.id)}
-                            title="Veneno"
-                          >
-                            ☠ {player.poison}<span className="score-chip-max">/10</span>
-                          </button>
-                          {(player.experience ?? 0) > 0 && (
-                            <button type="button" className="score-chip score-chip-xp" onClick={() => !isFinished && setCounterModalPlayerId(player.id)} title="Experiência">
-                              ✨ {player.experience}
-                            </button>
-                          )}
-                          {(player.energy ?? 0) > 0 && (
-                            <button type="button" className="score-chip score-chip-energy" onClick={() => !isFinished && setCounterModalPlayerId(player.id)} title="Energia">
-                              ⚡ {player.energy}
-                            </button>
-                          )}
-                        </div>
+                        <button
+                          type="button"
+                          className={`prow-counters-btn${anyCounterDanger ? " warn" : ""}${anyCounterDead ? " dead" : ""}`}
+                          onClick={() => setCounterModalPlayerId(player.id)}
+                        >
+                          <span>⚔ {maxSingleCmd}</span>
+                          <span className={player.poison >= 10 ? "counter-dead" : player.poison >= 7 ? "counter-warn" : ""}>☠ {player.poison}</span>
+                          {(player.experience ?? 0) > 0 && <span>✨ {player.experience}</span>}
+                          {(player.energy ?? 0) > 0 && <span>⚡ {player.energy}</span>}
+                        </button>
+                        <button type="button" className="prow-edit-btn" onClick={() => setEditPlayerModal(player)} title="Editar jogador">✎</button>
+                        {!isFinished && n > 2 && !isElim && (
+                          <button type="button" className="prow-remove-btn" onClick={() => handleRemoveSessionPlayer(player.id)} title="Remover">✕</button>
+                        )}
                       </div>
                     </div>
                   );
@@ -7013,6 +7209,15 @@ export default function App() {
             </div>
           )}
         </>
+      )}
+
+      {/* ── MODAL EDITAR JOGADOR ── */}
+      {editPlayerModal && (
+        <EditPlayerModal
+          player={editPlayerModal}
+          onSave={(data) => handleSavePlayerMeta(editPlayerModal.id, data)}
+          onClose={() => setEditPlayerModal(null)}
+        />
       )}
 
       {/* ── MODAL CADASTRAR CARTA ── */}

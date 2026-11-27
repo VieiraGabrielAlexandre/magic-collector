@@ -160,6 +160,12 @@ func (s *Service) UpdatePlayer(sessionID, playerID int64, input UpdatePlayerInpu
 	if session.Status == "finished" {
 		return nil, errors.New("sessão encerrada não pode ser alterada")
 	}
+	// Se há mudança de comandante, busca nome + arte no Scryfall
+	if input.CommanderSetCode != "" && input.CommanderCollectionNumber != "" {
+		input.CommanderName, input.CommanderImageURL = s.fetchCommanderData(
+			input.CommanderSetCode, input.CommanderCollectionNumber,
+		)
+	}
 	return s.repo.UpdatePlayer(sessionID, playerID, input)
 }
 

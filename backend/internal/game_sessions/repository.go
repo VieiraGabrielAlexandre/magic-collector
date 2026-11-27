@@ -250,17 +250,40 @@ func (r *Repository) UpdatePlayer(sessionID, playerID int64, input UpdatePlayerI
 		}
 	}
 
-	_, err := r.db.Exec(`
-		UPDATE game_session_players
-		SET life = ?, poison = ?, commander_damage_received = ?,
-			experience = ?, energy = ?,
-			is_eliminated = ?, eliminated_reason = ?,
-			cmd_damage_by_source = ?
-		WHERE id = ? AND session_id = ?
-	`, input.Life, input.Poison, input.CommanderDamageReceived,
-		input.Experience, input.Energy,
-		isEliminated, eliminatedReasonVal,
-		cmdJSON, playerID, sessionID)
+	var err error
+	if input.Name != "" {
+		// Atualização de metadados (nome, sigla, comandante) + estado de jogo
+		_, err = r.db.Exec(`
+			UPDATE game_session_players
+			SET life = ?, poison = ?, commander_damage_received = ?,
+				experience = ?, energy = ?,
+				is_eliminated = ?, eliminated_reason = ?,
+				cmd_damage_by_source = ?,
+				name = ?, short_code = ?,
+				commander_set_code = ?, commander_collection_number = ?,
+				commander_name = ?, commander_image_url = ?
+			WHERE id = ? AND session_id = ?
+		`, input.Life, input.Poison, input.CommanderDamageReceived,
+			input.Experience, input.Energy,
+			isEliminated, eliminatedReasonVal,
+			cmdJSON,
+			input.Name, input.ShortCode,
+			input.CommanderSetCode, input.CommanderCollectionNumber,
+			input.CommanderName, input.CommanderImageURL,
+			playerID, sessionID)
+	} else {
+		_, err = r.db.Exec(`
+			UPDATE game_session_players
+			SET life = ?, poison = ?, commander_damage_received = ?,
+				experience = ?, energy = ?,
+				is_eliminated = ?, eliminated_reason = ?,
+				cmd_damage_by_source = ?
+			WHERE id = ? AND session_id = ?
+		`, input.Life, input.Poison, input.CommanderDamageReceived,
+			input.Experience, input.Energy,
+			isEliminated, eliminatedReasonVal,
+			cmdJSON, playerID, sessionID)
+	}
 	if err != nil {
 		return nil, err
 	}
