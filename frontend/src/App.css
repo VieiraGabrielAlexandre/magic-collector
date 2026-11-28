@@ -9994,7 +9994,9 @@ input[type="radio"] {
 }
 
 .list-section {
-  animation: section-fade-in 0.22s ease both;
+  /* backwards (não both): não deixa transform residual, que quebraria
+     position: fixed dos modais renderizados dentro da seção */
+  animation: section-fade-in 0.22s ease backwards;
 }
 
 /* --- Button press scale feedback --- */
@@ -11268,7 +11270,7 @@ button:not(:disabled):active {
   to   { opacity: 1; }
 }
 .tab-content {
-  animation: fadeInUp .22s ease both;
+  animation: fadeInUp .22s ease backwards; /* sem transform residual: não quebra position: fixed dos modais */
 }
 .modal-overlay {
   animation: fadeIn .18s ease both;
@@ -12418,4 +12420,359 @@ button:not(:disabled):active {
   .spike-alert-banner { flex-direction: column; align-items: flex-start; }
   .spike-alert-right { width: 100%; }
   .spike-alert-cards { overflow-x: auto; padding-bottom: .2rem; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   MODAL SYSTEM v2 — Fase 7 (docs/frontend-responsive-plan.md)
+   Fica no fim do arquivo de propósito: unifica estrutura, leitura,
+   responsividade e animações de todos os .modal sem reescrever os
+   estilos específicos de cada um (cores da wishlist, card detail etc.).
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --modal-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --modal-radius: 18px;
+}
+
+/* Trava o scroll da página enquanto existir um modal aberto */
+body:has(.modal-overlay),
+body:has(.score-counters-modal-overlay) {
+  overflow: hidden;
+}
+
+/* ── Overlay ───────────────────────────────────────────────────────────── */
+.modal-overlay {
+  padding: clamp(12px, 3vw, 32px);
+  background:
+    radial-gradient(ellipse 120% 90% at 50% 30%, rgba(40, 28, 10, 0.45), transparent 70%),
+    rgba(3, 2, 1, 0.82);
+  backdrop-filter: blur(6px) saturate(0.85);
+  -webkit-backdrop-filter: blur(6px) saturate(0.85);
+  animation: mc-overlay-in 0.24s ease-out backwards;
+}
+
+/* ── Painel ────────────────────────────────────────────────────────────── */
+.modal {
+  --modal-pad: clamp(18px, 3.2vw, 28px);
+  --modal-pt: var(--modal-pad);
+  --modal-pb: var(--modal-pad);
+  --modal-gap: 18px;
+
+  padding: var(--modal-pt) var(--modal-pad) var(--modal-pb);
+  gap: var(--modal-gap);
+  border-radius: var(--modal-radius);
+  border-color: rgba(200, 155, 60, 0.26);
+  background: linear-gradient(180deg, #16120c 0%, var(--surface) 160px);
+  max-height: min(90dvh, 920px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-dim) transparent;
+  box-shadow:
+    0 0 0 1px rgba(200, 155, 60, 0.06),
+    0 1px 0 rgba(255, 230, 170, 0.06) inset,
+    0 30px 80px -10px rgba(0, 0, 0, 0.8);
+  animation: mc-modal-in 0.42s var(--modal-ease) backwards;
+}
+.modal::-webkit-scrollbar { width: 8px; }
+.modal::-webkit-scrollbar-thumb {
+  background: var(--gold-dim);
+  border-radius: 8px;
+  border: 2px solid var(--surface);
+}
+.modal::before {
+  border-radius: calc(var(--modal-radius) - 5px);
+}
+
+/* Tamanho compacto (listas curtas de escolha) */
+.modal-sm { max-width: 380px; }
+
+/* ── Conteúdo entra em cascata ─────────────────────────────────────────── */
+/* :where() zera a especificidade: animações próprias de cada filho vencem */
+:where(.modal) > * {
+  animation: mc-item-in 0.45s var(--modal-ease) backwards;
+  animation-delay: 0.3s;
+}
+:where(.modal > :nth-child(1)) { animation-delay: 0.04s; }
+:where(.modal > :nth-child(2)) { animation-delay: 0.08s; }
+:where(.modal > :nth-child(3)) { animation-delay: 0.12s; }
+:where(.modal > :nth-child(4)) { animation-delay: 0.16s; }
+:where(.modal > :nth-child(5)) { animation-delay: 0.2s; }
+:where(.modal > :nth-child(6)) { animation-delay: 0.24s; }
+
+/* Formulários dentro do modal também entram em cascata */
+:where(.modal > form) > * {
+  animation: mc-item-in 0.45s var(--modal-ease) backwards;
+  animation-delay: 0.32s;
+}
+:where(.modal > form > :nth-child(1)) { animation-delay: 0.08s; }
+:where(.modal > form > :nth-child(2)) { animation-delay: 0.12s; }
+:where(.modal > form > :nth-child(3)) { animation-delay: 0.16s; }
+:where(.modal > form > :nth-child(4)) { animation-delay: 0.2s; }
+:where(.modal > form > :nth-child(5)) { animation-delay: 0.24s; }
+:where(.modal > form > :nth-child(6)) { animation-delay: 0.28s; }
+
+/* ── Botão fechar: sempre visível, mesmo rolando ───────────────────────── */
+.modal > .modal-close {
+  position: sticky;
+  /* sticky mede a partir da caixa de conteúdo: compensa o padding */
+  top: calc(10px - var(--modal-pt));
+  right: auto;
+  order: -1;
+  align-self: flex-end;
+  flex-shrink: 0;
+  z-index: 6;
+  width: 44px;
+  height: 44px;
+  /* Sai do fluxo: o próximo elemento começa no topo normal do conteúdo */
+  margin: calc(10px - var(--modal-pt)) calc(10px - var(--modal-pad)) calc(var(--modal-pt) - 54px - var(--modal-gap)) 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: rgba(16, 13, 9, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--text-muted);
+  font-size: 14px;
+  transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.35s var(--modal-ease);
+  animation: mc-fade-in 0.3s ease-out 0.15s backwards;
+}
+.modal > .modal-close:hover:not(:disabled) {
+  color: var(--gold-light);
+  border-color: var(--gold-dim);
+  background: rgba(40, 30, 14, 0.9);
+  transform: rotate(90deg);
+  box-shadow: none;
+}
+
+/* ── Título padronizado ────────────────────────────────────────────────── */
+.modal > h2,
+.modal > h3.modal-title,
+.modal > form > h2:first-child {
+  font-family: 'Cinzel', serif;
+  font-size: clamp(17px, 2.2vw, 20px);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  text-align: left;
+  color: var(--gold-light);
+  margin: 0;
+  padding: 0 52px 14px 0; /* espaço para o ✕ */
+  border-bottom: 1px solid rgba(200, 155, 60, 0.14);
+}
+
+/* Textos de apoio: largura de leitura confortável */
+.modal p { line-height: 1.6; }
+.modal .quick-add-hint,
+.modal .deck-import-hint {
+  margin: 0;
+  max-width: 62ch;
+}
+
+/* Formulários: espaçamento uniforme */
+.modal .edit-form,
+.modal .quick-add-form { gap: 14px; }
+.modal label { min-width: 0; }
+/* Grade de campos se adapta à quantidade de campos (sem colunas vazias) */
+.modal .edit-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.modal .edit-grid .eg-full { grid-column: 1 / -1; }
+.modal .deck-pick-btn { min-height: 44px; text-align: left; }
+
+/* ── Barra de ações fixa no rodapé ─────────────────────────────────────── */
+.modal .modal-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.modal .modal-actions > button,
+.modal .modal-actions > a {
+  flex: 1 1 140px;
+  min-height: 44px;
+}
+.modal > .modal-actions,
+.modal > form > .modal-actions:last-child {
+  position: sticky;
+  bottom: calc(-1 * var(--modal-pb));
+  z-index: 5;
+  margin: 4px calc(-1 * var(--modal-pad)) calc(-1 * var(--modal-pb));
+  padding: 14px var(--modal-pad) var(--modal-pb);
+  background: linear-gradient(180deg, rgba(16, 14, 11, 0.6), var(--surface) 22px);
+  border-top: 1px solid rgba(200, 155, 60, 0.12);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+/* Hierarquia: botão sem classe = secundário; save-btn = primário */
+.modal .modal-actions > button:not([class]) {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+.modal .modal-actions > button:not([class]):hover:not(:disabled) {
+  background: rgba(200, 155, 60, 0.08);
+  color: var(--gold-light);
+  border-color: var(--gold-dim);
+  box-shadow: none;
+}
+.modal .modal-actions > .save-btn {
+  background: linear-gradient(160deg, var(--gold-light) 0%, var(--gold) 45%, #9a7428 100%);
+  color: #1a1206;
+  border-color: var(--gold-light);
+  box-shadow: 0 4px 16px -4px rgba(200, 155, 60, 0.45);
+}
+.modal .modal-actions > .save-btn:hover:not(:disabled) {
+  background: linear-gradient(160deg, #f4d88a 0%, var(--gold-vivid) 45%, #a87e2e 100%);
+  box-shadow: 0 6px 22px -4px rgba(200, 155, 60, 0.6);
+}
+
+/* Wishlist usa fundo azulado */
+.wishlist-modal > .modal-actions,
+.wishlist-acquire-modal .modal-actions,
+.deck-wish-modal .modal-actions,
+.wishlist-add-modal .modal-actions {
+  background: linear-gradient(180deg, rgba(8, 16, 26, 0.6), #08111c 22px);
+}
+
+/* Lista de escolha de deck (modal "Mover para deck") */
+.deck-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(50dvh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ── Card detail: painel sem padding próprio ───────────────────────────── */
+.modal.modal-card-detail {
+  --modal-pad: 28px;
+  --modal-pt: 0px;
+  --modal-pb: 0px;
+  --modal-gap: 0px;
+  padding: 0;
+}
+.modal.modal-card-detail > .modal-close {
+  top: 14px;
+  margin: 14px 14px -58px 0;
+}
+.modal.modal-card-detail > .modal-actions { bottom: 0; }
+.modal.modal-card-detail > .modal-actions {
+  margin: 12px 0 0;
+  padding: 14px var(--modal-pad) calc(20px + env(safe-area-inset-bottom));
+}
+/* Selo de raridade não estica; link do Scryfall como pílula à direita */
+.modal-card-detail .modal-rarity-badge { align-self: flex-start; }
+.modal.modal-card-detail > .scryfall-link {
+  align-self: flex-end;
+  margin: 14px var(--modal-pad) 0 0;
+  padding: 6px 12px;
+  min-height: 36px;
+}
+.modal.modal-card-detail > .modal-price-history,
+.modal.modal-card-detail > .modal-user-notes {
+  margin-top: 14px;
+}
+.modal.modal-card-detail > .edit-form {
+  padding: 26px var(--modal-pad) 0;
+}
+.modal.modal-card-detail > .edit-form > .modal-actions:last-child {
+  margin-bottom: 0;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
+
+/* ── Mobile: bottom sheet ──────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .modal-overlay {
+    align-items: flex-end;
+    padding: env(safe-area-inset-top) 0 0;
+  }
+  .modal-overlay .modal {
+    --modal-pad: 16px;
+    --modal-pt: 26px;
+    --modal-pb: calc(18px + env(safe-area-inset-bottom));
+    --modal-gap: 16px;
+    width: 100%;
+    max-width: 100%;
+    max-height: 94dvh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: none;
+    animation: mc-sheet-in 0.45s var(--modal-ease) backwards;
+  }
+  /* Alça do bottom sheet */
+  .modal-overlay .modal::before {
+    display: block;
+    content: '';
+    position: absolute;
+    inset: 9px auto auto 50%;
+    width: 40px;
+    height: 4px;
+    transform: translateX(-50%);
+    border: none;
+    border-radius: 4px;
+    background: rgba(200, 155, 60, 0.32);
+  }
+  .modal > h2,
+  .modal > h3.modal-title,
+  .modal > form > h2:first-child {
+    padding-bottom: 12px;
+  }
+  .modal-overlay .modal.modal-card-detail {
+    --modal-pad: 16px;
+    --modal-pt: 0px;
+    --modal-pb: 0px;
+    --modal-gap: 0px;
+  }
+  .modal.modal-card-detail > .modal-close {
+    top: 18px;
+    margin: 18px 12px -62px 0;
+  }
+  /* Campos de formulário: no máximo 2 colunas */
+  .modal .edit-grid { grid-template-columns: 1fr 1fr; }
+  .modal .edit-grid .eg-full { grid-column: 1 / -1; }
+}
+
+@media (max-width: 400px) {
+  .modal .edit-grid { grid-template-columns: 1fr; }
+  .modal .qa-row-2col { grid-template-columns: 1fr; }
+}
+
+/* ── Card detail mobile: leitura alinhada à esquerda ───────────────────── */
+@media (max-width: 680px) {
+  .modal-card-detail .modal-top {
+    align-items: stretch;
+    text-align: left;
+  }
+  .modal-card-detail .modal-card-img-wrap { align-self: center; }
+  .modal-card-detail .modal-top h2 { padding-right: 48px; }
+  .modal-card-detail .modal-type-mana-row,
+  .modal-card-detail .modal-stats-strip { justify-content: flex-start; }
+  .modal-card-detail .modal-pt-badge { align-self: flex-start; }
+}
+
+/* ── Keyframes ─────────────────────────────────────────────────────────── */
+@keyframes mc-overlay-in {
+  from { opacity: 0; }
+}
+@keyframes mc-modal-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.97); }
+}
+@keyframes mc-sheet-in {
+  from { transform: translateY(100%); }
+}
+@keyframes mc-item-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes mc-fade-in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay,
+  .modal,
+  .modal-overlay .modal,
+  :where(.modal) > *,
+  :where(.modal > form) > * {
+    animation: none !important;
+  }
+  .modal > .modal-close { transition: none; }
 }

@@ -1241,8 +1241,8 @@ function EditPlayerModal({ player, onSave, onClose }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal edit-player-modal" onClick={e => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>✕</button>
+      <div role="dialog" aria-modal="true" className="modal edit-player-modal" onClick={e => e.stopPropagation()}>
+        <button className="modal-close" aria-label="Fechar" onClick={onClose}>✕</button>
         <h2>Editar jogador</h2>
         <form className="edit-player-form" onSubmit={handleSubmit}>
           <div className="ep-row-2">
@@ -1275,6 +1275,20 @@ function EditPlayerModal({ player, onSave, onClose }) {
 }
 
 export default function App() {
+  // ── Modais: Esc fecha o modal do topo ───────────────────────────────
+  // Simula o clique no overlay, então as travas já existentes
+  // (ex.: "não fechar durante importação") continuam valendo.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const overlays = document.querySelectorAll(".modal-overlay, .score-counters-modal-overlay");
+      const top = overlays[overlays.length - 1];
+      if (top) { e.preventDefault(); top.click(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
   // ── Auth ──────────────────────────────────────────────────────────────
   const [authUser, setAuthUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -5627,8 +5641,8 @@ export default function App() {
                 {/* Modal de importação de lista */}
                 {showDeckImportModal && (
                   <div className="modal-overlay" onClick={() => !deckImportLoading && setShowDeckImportModal(false)}>
-                    <div className="modal deck-import-modal" onClick={e => e.stopPropagation()}>
-                      <button className="modal-close" onClick={() => !deckImportLoading && setShowDeckImportModal(false)} disabled={deckImportLoading}>✕</button>
+                    <div role="dialog" aria-modal="true" className="modal deck-import-modal" onClick={e => e.stopPropagation()}>
+                      <button className="modal-close" aria-label="Fechar" onClick={() => !deckImportLoading && setShowDeckImportModal(false)} disabled={deckImportLoading}>✕</button>
                       <h3 className="deck-import-title">📥 Importar lista de cartas</h3>
                       {!deckImportResult ? (
                         <form onSubmit={handleDeckImport} className="deck-import-form">
@@ -5683,8 +5697,8 @@ export default function App() {
                 {/* Overlay de detalhe da carta */}
                 {deckCardDetail && (
                   <div className="modal-overlay" onClick={() => setDeckCardDetail(null)}>
-                    <div className="modal wishlist-modal" onClick={e => e.stopPropagation()}>
-                      <button className="modal-close" onClick={() => setDeckCardDetail(null)}>✕</button>
+                    <div role="dialog" aria-modal="true" className="modal wishlist-modal" onClick={e => e.stopPropagation()}>
+                      <button className="modal-close" aria-label="Fechar" onClick={() => setDeckCardDetail(null)}>✕</button>
                       {deckCardDetail.image_uri && (
                         <img src={deckCardDetail.image_uri} alt={deckCardDetail.name} className="wishlist-modal-img" />
                       )}
@@ -5968,7 +5982,7 @@ export default function App() {
           {/* Modal — Adicionar Carta */}
           {showWishlistAdd && (
             <div className="modal-overlay" onClick={() => setShowWishlistAdd(false)}>
-              <div className="modal quick-add-modal wishlist-add-modal" onClick={e => e.stopPropagation()}>
+              <div role="dialog" aria-modal="true" className="modal quick-add-modal wishlist-add-modal" onClick={e => e.stopPropagation()}>
                 <button className="modal-close" aria-label="Fechar" onClick={() => setShowWishlistAdd(false)}>✕</button>
                 <h2>🃏 Adicionar Carta</h2>
                 <p className="quick-add-hint">Informe a sigla e o número para buscar na Scryfall.</p>
@@ -6010,7 +6024,7 @@ export default function App() {
           {/* Modal — Detalhes da carta */}
           {wishlistDetail && (
             <div className="modal-overlay" onClick={() => setWishlistDetail(null)}>
-              <div className="modal wishlist-modal" onClick={e => e.stopPropagation()}>
+              <div role="dialog" aria-modal="true" className="modal wishlist-modal" onClick={e => e.stopPropagation()}>
                 <button className="modal-close" aria-label="Fechar" onClick={() => setWishlistDetail(null)}>✕</button>
                 {wishlistDetail.image_uri && <img src={wishlistDetail.image_uri} alt={wishlistDetail.name} className="wishlist-modal-img" />}
                 <div className="wishlist-modal-body">
@@ -6051,7 +6065,7 @@ export default function App() {
           {/* Modal — Aquisição de carta */}
           {wishlistAcquireFor && (
             <div className="modal-overlay" onClick={() => setWishlistAcquireFor(null)}>
-              <div className="modal wishlist-acquire-modal" onClick={e => e.stopPropagation()}>
+              <div role="dialog" aria-modal="true" className="modal wishlist-acquire-modal" onClick={e => e.stopPropagation()}>
                 <button className="modal-close" aria-label="Fechar" onClick={() => setWishlistAcquireFor(null)}>✕</button>
                 <h2>Adquirir Carta</h2>
                 <p className="wishlist-acquire-card-name">
@@ -6094,7 +6108,7 @@ export default function App() {
           {/* Modal — Novo Deck Desejado */}
           {showDeckWishAdd && (
             <div className="modal-overlay" onClick={() => setShowDeckWishAdd(false)}>
-              <div className="modal deck-wish-modal" onClick={e => e.stopPropagation()}>
+              <div role="dialog" aria-modal="true" className="modal deck-wish-modal" onClick={e => e.stopPropagation()}>
                 <button className="modal-close" aria-label="Fechar" onClick={() => setShowDeckWishAdd(false)}>✕</button>
                 <h2>🎯 Novo Deck Desejado</h2>
                 <form className="form" onSubmit={handleDeckWishCreate}>
@@ -6207,7 +6221,7 @@ export default function App() {
           {/* Modal detalhe do token */}
           {tokenDetail && (
             <div className="modal-overlay" onClick={() => setTokenDetail(null)}>
-              <div className="modal token-detail-modal" onClick={e => e.stopPropagation()}>
+              <div role="dialog" aria-modal="true" className="modal token-detail-modal" onClick={e => e.stopPropagation()}>
                 <button className="modal-close" aria-label="Fechar" onClick={() => setTokenDetail(null)}>✕</button>
                 <div className="token-detail-images">
                   {tokenDetail.image_url && (
@@ -6277,7 +6291,7 @@ export default function App() {
             const isSaving = tokenSearchingFront || tokenSearchingBack;
             return (
               <div className="modal-overlay" onClick={() => { if (!isSaving) setTokenAddModal(false); }}>
-                <div className="modal token-add-modal" onClick={e => e.stopPropagation()}>
+                <div role="dialog" aria-modal="true" className="modal token-add-modal" onClick={e => e.stopPropagation()}>
                   <button className="modal-close" aria-label="Fechar" onClick={() => setTokenAddModal(false)}>✕</button>
                   <h3>Adicionar Token</h3>
                   <p className="quick-add-hint">
@@ -7223,7 +7237,7 @@ export default function App() {
       {/* ── MODAL CADASTRAR CARTA ── */}
       {quickAddModal && (
         <div className="modal-overlay" onClick={() => setQuickAddModal(false)}>
-          <div className="modal quick-add-modal" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" className="modal quick-add-modal" onClick={(e) => e.stopPropagation()}>
             <button className="modal-close" aria-label="Fechar" onClick={() => setQuickAddModal(false)}>✕</button>
             <h2>✦ Cadastrar Carta</h2>
 
@@ -7397,7 +7411,7 @@ export default function App() {
       {/* ── MODAL CONFIRMAR CADASTRO ── */}
       {(confirmCard || confirmLoading) && (
         <div className="modal-overlay" onClick={() => !confirmLoading && setConfirmCard(null)}>
-          <div className="modal confirm-card-modal" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" className="modal confirm-card-modal" onClick={(e) => e.stopPropagation()}>
             {confirmLoading ? (
               <div className="eval-loading">
                 <div className="eval-spinner">⚙</div>
@@ -7458,7 +7472,7 @@ export default function App() {
       {/* ── MODAL CONFIRMAÇÃO EM LOTE ── */}
       {batchConfirm && (
         <div className="modal-overlay" onClick={() => !batchCreating && setBatchConfirm(null)}>
-          <div className="modal batch-confirm-modal" onClick={e => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" className="modal batch-confirm-modal" onClick={e => e.stopPropagation()}>
             {true && (
               <>
                 <button className="modal-close" aria-label="Fechar" onClick={() => !batchCreating && setBatchConfirm(null)}>✕</button>
@@ -7523,8 +7537,8 @@ export default function App() {
       {/* ── MODAL ANOMALIAS DO DECK ── */}
       {deckAnomalyModal && (
         <div className="modal-overlay" onClick={() => setDeckAnomalyModal(false)}>
-          <div className="modal anomaly-modal" onClick={(e) => e.stopPropagation()}>
-            <button className="modal-close" onClick={() => setDeckAnomalyModal(false)}>✕</button>
+          <div role="dialog" aria-modal="true" className="modal anomaly-modal" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" aria-label="Fechar" onClick={() => setDeckAnomalyModal(false)}>✕</button>
             <h2 className="anomaly-modal-title">⚠️ Anomalias do deck</h2>
             <p className="anomaly-modal-sub">{managingDeck?.name}</p>
             <div className="anomaly-list">
@@ -7545,7 +7559,7 @@ export default function App() {
       {/* ── MODAL DECK BUILDER IA ── */}
       {deckBuilderModal && (
         <div className="modal-overlay" onClick={() => !deckBuilderLoading && !deckBuilderApproving && setDeckBuilderModal(false)}>
-          <div className="modal deck-builder-modal" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" className="modal deck-builder-modal" onClick={(e) => e.stopPropagation()}>
             <div className="deck-builder-modal-header">
               <h2>✨ Montar Deck com IA</h2>
               {!deckBuilderLoading && !deckBuilderApproving && (
@@ -7714,7 +7728,7 @@ export default function App() {
       {/* ── MODAL EDITAR DECK ── */}
       {editDeckModal && (
         <div className="modal-overlay" onClick={() => setEditDeckModal(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" className="modal" onClick={(e) => e.stopPropagation()}>
             <button className="modal-close" aria-label="Fechar" onClick={() => setEditDeckModal(null)}>✕</button>
             <form className="edit-form" onSubmit={handleDeckUpdate}>
               <h2>Editar Deck</h2>
@@ -7775,7 +7789,7 @@ export default function App() {
       {/* ── MODAL IMPORTAR LISTA ── */}
       {listModal && (
         <div className="modal-overlay" onClick={() => { if (!listLoading) setListModal(false); }}>
-          <div className="modal modal-import" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" className="modal modal-import" onClick={(e) => e.stopPropagation()}>
             <button className="modal-close" aria-label="Fechar" onClick={() => { if (!listLoading) setListModal(false); }}>✕</button>
             <h2>Importar Lista de Cartas</h2>
 
@@ -7861,7 +7875,7 @@ export default function App() {
       {/* ── MODAL IMPORTAR PRÉ-CON ── */}
       {importModal && (
         <div className="modal-overlay" onClick={() => { if (!importLoading) setImportModal(false); }}>
-          <div className="modal modal-import" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" className="modal modal-import" onClick={(e) => e.stopPropagation()}>
             <button className="modal-close" aria-label="Fechar" onClick={() => { if (!importLoading) setImportModal(false); }}>✕</button>
             <h2>Importar Pré-con</h2>
 
@@ -8881,15 +8895,15 @@ export default function App() {
       {/* ── Bulk: modal de deck ── */}
       {bulkDeckModal && (
         <div className="modal-overlay" onClick={() => setBulkDeckModal(false)}>
-          <div className="modal" style={{maxWidth:'340px'}} onClick={e => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" className="modal modal-sm" onClick={e => e.stopPropagation()}>
             <h3 className="modal-title">Mover para deck</h3>
-            <div style={{display:'flex',flexDirection:'column',gap:'.5rem',maxHeight:'340px',overflowY:'auto'}}>
+            <div className="deck-pick-list">
               <button type="button" className="deck-pick-btn" onClick={() => handleBulkMoveToDeck(0)}>— Sem deck</button>
               {decks.map(d => (
                 <button key={d.id} type="button" className="deck-pick-btn" onClick={() => handleBulkMoveToDeck(d.id)}>{d.name}</button>
               ))}
             </div>
-            <button type="button" className="modal-close" onClick={() => setBulkDeckModal(false)}>✕</button>
+            <button type="button" className="modal-close" aria-label="Fechar" onClick={() => setBulkDeckModal(false)}>✕</button>
           </div>
         </div>
       )}
@@ -8964,7 +8978,7 @@ export default function App() {
       {/* ── MODAL DETALHES ── */}
       {(selectedCard || loadingDetail) && (
         <div className="modal-overlay modal-overlay-card-detail" onClick={() => { setSelectedCard(null); setEditMode(false); setDetailFromDeck(false); }}>
-          <div className={`modal modal-card-detail rarity-detail-${(selectedCard?.local?.rarity || "c").toLowerCase()} ${cardTypeClass(selectedCard?.local?.type) || ""}`} onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" className={`modal modal-card-detail rarity-detail-${(selectedCard?.local?.rarity || "c").toLowerCase()} ${cardTypeClass(selectedCard?.local?.type) || ""}`} onClick={(e) => e.stopPropagation()}>
             <div className="modal-rarity-strip" />
             <button className="modal-close" aria-label="Fechar" onClick={() => { setSelectedCard(null); setEditMode(false); setDetailFromDeck(false); }}>✕</button>
 
@@ -9240,7 +9254,7 @@ export default function App() {
       {/* ── MODAL ARMAZENAMENTO ── */}
       {storageModal && (
         <div className="modal-overlay" onClick={() => { setStorageModal(false); setStorageEditing(null); setStorageForm({ name: "", type: "caixa", color: "", description: "" }); }}>
-          <div className="modal modal-storage" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" className="modal modal-storage" onClick={(e) => e.stopPropagation()}>
             <button className="modal-close" aria-label="Fechar" onClick={() => { setStorageModal(false); setStorageEditing(null); setStorageForm({ name: "", type: "caixa", color: "", description: "" }); }}>✕</button>
             <h2>📦 Locais de Armazenamento</h2>
             <form className="storage-add-form" onSubmit={(e) => { e.preventDefault(); handleStorageSave(); }}>

@@ -287,8 +287,8 @@ export default function LandingPage({ onEnter, onBack = null }) {
       {/* ── MODAL LOGIN ── */}
       {showLogin && (
         <div className="modal-overlay" onClick={() => setShowLogin(false)}>
-          <div className="modal landing-login-modal" onClick={(e) => e.stopPropagation()}>
-            <button className="modal-close" onClick={() => setShowLogin(false)}>✕</button>
+          <div role="dialog" aria-modal="true" className="modal landing-login-modal" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" aria-label="Fechar" onClick={() => setShowLogin(false)}>✕</button>
             <div className="landing-login-header">
               <span className="landing-login-icon">⚔</span>
               <h2>Entrar no Magic Collector</h2>
